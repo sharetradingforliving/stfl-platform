@@ -3,7 +3,7 @@
 import { SignOutButton, useAuth } from "@clerk/nextjs";
 import Image from "next/image";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import ThemeToggle from "@/components/theme/ThemeToggle";
 
@@ -127,7 +127,36 @@ export default function MainNavigation() {
 
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
-  const { isLoaded, isSignedIn } = useAuth();
+  const { isLoaded, isSignedIn, userId } = useAuth();
+  const [adminUserId, setAdminUserId] = useState<string | null>(null);
+  const isAdmin = Boolean(isLoaded && isSignedIn && userId && adminUserId === userId);
+
+  useEffect(() => {
+    setAdminUserId(null);
+    if (!isLoaded || !isSignedIn || !userId) return;
+    const controller = new AbortController();
+    const currentUserId = userId;
+    void fetch("/api/vedha/admin/access", {
+      cache: "no-store",
+      credentials: "same-origin",
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        if (!response.ok) return;
+        const result = await response.json();
+        if (!controller.signal.aborted && result.is_admin === true && result.user_id === currentUserId) {
+          setAdminUserId(currentUserId);
+        }
+      })
+      .catch(() => { /* Hide the link if access cannot be verified. */ });
+    return () => controller.abort();
+  }, [isLoaded, isSignedIn, userId]);
+
+  const visibleNavigationGroups = navigationGroups.map((group) =>
+    group.label === "Tools" && isAdmin
+      ? { ...group, items: [...group.items, { label: "Vedha Admin", href: "/vedha-admin" }] }
+      : group,
+  );
 
   function closeMenu() {
     setOpenMenu(null);
@@ -172,7 +201,7 @@ export default function MainNavigation() {
             Home
           </Link>
 
-          {navigationGroups.map((group) => (
+          {visibleNavigationGroups.map((group) => (
             <div
               key={group.label}
               className="relative"
@@ -287,7 +316,7 @@ export default function MainNavigation() {
               Home
             </Link>
 
-            {navigationGroups.map((group) => (
+            {visibleNavigationGroups.map((group) => (
               <div
                 key={group.label}
                 className="mt-3 rounded-2xl border border-slate-800 bg-slate-900/50 p-2"
