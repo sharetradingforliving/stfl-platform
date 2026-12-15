@@ -2,6 +2,7 @@
 
 import {
   useCallback,
+  useEffect,
   useState,
 } from "react";
 
@@ -101,17 +102,11 @@ function formatDateTime(
 function localDateText(
   value: Date
 ) {
-  const year = value.getFullYear();
-
-  const month = String(
-    value.getMonth() + 1
-  ).padStart(2, "0");
-
-  const day = String(
-    value.getDate()
-  ).padStart(2, "0");
-
-  return `${year}-${month}-${day}`;
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit"
+  }).formatToParts(value);
+  const part = (type: string) => parts.find(p => p.type === type)?.value ?? "";
+  return `${part("year")}-${part("month")}-${part("day")}`;
 }
 
 function aspectClasses(
@@ -361,6 +356,14 @@ export default function PlanetaryEventCalendar() {
       loadPremiumCalendar,
       loadPreview,
     ]);
+
+  useEffect(() => {
+    if (!expanded) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") void loadCalendar();
+    }, 60 * 60 * 1000);
+    return () => window.clearInterval(timer);
+  }, [expanded, loadCalendar]);
 
   function toggleCalendar() {
     const nextExpanded =

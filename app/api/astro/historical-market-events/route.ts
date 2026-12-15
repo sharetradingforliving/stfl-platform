@@ -61,6 +61,7 @@ export async function GET(
       backendUrl,
       {
         cache: "no-store",
+        signal: AbortSignal.timeout(30000),
         headers: {
           Accept: "application/json",
         },

@@ -23,6 +23,7 @@ type ForwardReturns = {
 
 type MarketEvent = {
   event_id: string;
+  event_key?: string;
   index_code: string;
   index_name: string;
   event_type:
@@ -48,6 +49,9 @@ type MarketEvent = {
 
 type HistoricalEventsResponse = {
   status: string;
+  generated_at?: string;
+  data_through?: string | null;
+  refresh_status?: Record<string, {state: string; last_success_at?: string | null; expected_through?: string | null; message?: string}>;
   index_code: string;
   instrument_key: string;
   index_name: string;
@@ -250,16 +254,10 @@ export default function HistoricalMarketEventsPanel() {
       setError(null);
 
       try {
-        const currentDate =
-          new Date()
-            .toISOString()
-            .slice(0, 10);
-
         const searchParams =
           new URLSearchParams({
             index_code: "NIFTY_50",
             start_date: "2000-01-01",
-            end_date: currentDate,
           });
 
         const response = await fetch(
@@ -287,8 +285,8 @@ export default function HistoricalMarketEventsPanel() {
 
         setSelectedEventId(
           (currentSelection) =>
-            currentSelection ??
-            payload.events[0]?.event_id ??
+            (payload.events.some(event => (event.event_key ?? event.event_id) === currentSelection) ? currentSelection : null) ??
+            (payload.events[0]?.event_key ?? payload.events[0]?.event_id) ??
             null
         );
       } catch (caughtError) {
@@ -306,6 +304,10 @@ export default function HistoricalMarketEventsPanel() {
 
   useEffect(() => {
     void loadEvents();
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") void loadEvents();
+    }, 15 * 60 * 1000);
+    return () => window.clearInterval(timer);
   }, [loadEvents]);
 
   const filteredEvents =
@@ -335,13 +337,13 @@ export default function HistoricalMarketEventsPanel() {
     const selectionIsVisible =
       filteredEvents.some(
         (event) =>
-          event.event_id ===
+          (event.event_key ?? event.event_id) ===
           selectedEventId
       );
 
     if (!selectionIsVisible) {
       setSelectedEventId(
-        filteredEvents[0].event_id
+        filteredEvents[0].event_key ?? filteredEvents[0].event_id
       );
     }
   }, [
@@ -358,13 +360,13 @@ export default function HistoricalMarketEventsPanel() {
       return (
         data.events.find(
           (event) =>
-            event.event_id ===
+            (event.event_key ?? event.event_id) ===
             selectedEventId
         ) ?? null
       );
     }, [data, selectedEventId]);
 
-  if (loading) {
+  if (loading && !data) {
     return (
       <section className="rounded-3xl border border-slate-800 bg-slate-950/50 p-6 sm:p-8">
         <p className="text-xs font-semibold uppercase tracking-[0.24em] text-emerald-400">
@@ -418,6 +420,12 @@ export default function HistoricalMarketEventsPanel() {
           Historical market evidence
         </p>
 
+        <div className="mt-4 rounded-xl border border-slate-700 p-3 text-sm text-slate-300" role="status">
+          <p>Data through: {data.data_through ?? data.end_date ?? "Unavailable"} · Completed daily closes only.</p>
+          <p>Automatic update: {data.refresh_status?.["market:NIFTY_50"]?.state ?? "Not configured"} · Last successful update: {data.refresh_status?.["market:NIFTY_50"]?.last_success_at ? new Date(data.refresh_status["market:NIFTY_50"].last_success_at!).toLocaleString("en-IN", {timeZone: "Asia/Kolkata"}) + " IST" : "Not recorded"}</p>
+          <p>{data.refresh_status?.["market:NIFTY_50"]?.message ?? data.refresh_status?.configuration?.message ?? "Run the scheduled updater to record freshness."}</p>
+          <p className="mt-1 text-xs">Last update status does not prove every historical session is present. Ongoing troughs may change as new closes arrive.</p>
+        </div>
         <div className="mt-3 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div>
             <h2 className="text-2xl font-bold text-white">
@@ -523,7 +531,7 @@ export default function HistoricalMarketEventsPanel() {
                   );
 
                 const isSelected =
-                  event.event_id ===
+                  (event.event_key ?? event.event_id) ===
                   selectedEventId;
 
                 return (
@@ -532,7 +540,7 @@ export default function HistoricalMarketEventsPanel() {
                     type="button"
                     onClick={() =>
                       setSelectedEventId(
-                        event.event_id
+                        event.event_key ?? event.event_id
                       )
                     }
                     className={[
