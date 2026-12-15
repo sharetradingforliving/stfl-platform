@@ -420,11 +420,15 @@ export default function HistoricalMarketEventsPanel() {
           Historical market evidence
         </p>
 
-        <div className="mt-4 rounded-xl border border-slate-700 p-3 text-sm text-slate-300" role="status">
-          <p>Data through: {data.data_through ?? data.end_date ?? "Unavailable"} · Completed daily closes only.</p>
-          <p>Automatic update: {data.refresh_status?.["market:NIFTY_50"]?.state ?? "Not configured"} · Last successful update: {data.refresh_status?.["market:NIFTY_50"]?.last_success_at ? new Date(data.refresh_status["market:NIFTY_50"].last_success_at!).toLocaleString("en-IN", {timeZone: "Asia/Kolkata"}) + " IST" : "Not recorded"}</p>
-          <p>{data.refresh_status?.["market:NIFTY_50"]?.message ?? data.refresh_status?.configuration?.message ?? "Run the scheduled updater to record freshness."}</p>
-          <p className="mt-1 text-xs">Last update status does not prove every historical session is present. Ongoing troughs may change as new closes arrive.</p>
+        <div className="mt-4 text-sm text-slate-400" role="status">
+          <p>Evaluated through <span className="font-semibold">{data.data_through ? formatDate(data.data_through) : "Unavailable"}</span> · Completed daily closes</p>
+          <details className="mt-2 text-xs">
+            <summary className="cursor-pointer">Update details</summary>
+            <p className="mt-2">Last successful refresh: {data.refresh_status?.["market:NIFTY_50"]?.last_success_at ? new Date(data.refresh_status["market:NIFTY_50"].last_success_at!).toLocaleString("en-IN", {timeZone: "Asia/Kolkata"}) + " IST" : "Not recorded"}</p>
+            <p>Latest attempt: {data.refresh_status?.["market:NIFTY_50"]?.state ?? "Status unavailable"}</p>
+            <p>{data.refresh_status?.["market:NIFTY_50"]?.message ?? data.refresh_status?.configuration?.message ?? "Refresh status has not been recorded."}</p>
+            <p>Historical session coverage may be incomplete. An ongoing event’s lowest close can change as new data arrives.</p>
+          </details>
         </div>
         <div className="mt-3 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div>
@@ -589,8 +593,8 @@ export default function HistoricalMarketEventsPanel() {
                       {formatDate(
                         event.peak.date
                       )}
-                      {" → "}
-                      Trough{" "}
+                      <br />
+                      Lowest close{" "}
                       {formatDate(
                         event.trough.date
                       )}
@@ -604,6 +608,7 @@ export default function HistoricalMarketEventsPanel() {
           {selectedEvent && (
             <EventDetails
               event={selectedEvent}
+              evaluatedThrough={data.data_through ?? null}
             />
           )}
         </div>
@@ -641,8 +646,10 @@ function SummaryCard({
 
 function EventDetails({
   event,
+  evaluatedThrough,
 }: {
   event: MarketEvent;
+  evaluatedThrough: string | null;
 }) {
   const colours =
     getEventColours(
@@ -669,14 +676,14 @@ function EventDetails({
           </div>
 
           <h3 className="mt-4 text-2xl font-bold text-white">
-            {formatDate(
-              event.peak.date
-            )}
-            {" to "}
-            {formatDate(
-              event.trough.date
-            )}
+            {event.event_label} since {formatDate(event.peak.date)}
+            {event.status === "ONGOING" ? " — ongoing" : " — recovered"}
           </h3>
+          <p className="mt-2 text-sm text-slate-400">
+            Lowest close: {formatDate(event.trough.date)} · Evaluated through: {evaluatedThrough ? formatDate(evaluatedThrough) : "Unavailable"}
+          </p>
+          {event.recovery && <p className="mt-1 text-sm text-emerald-400">Peak closing level regained on {formatDate(event.recovery.date)}</p>}
+
         </div>
 
         <div className="sm:text-right">
@@ -706,9 +713,9 @@ function EventDetails({
         />
 
         <StageCard
-          stage="Trough"
+          stage="Lowest close"
           point={event.trough}
-          description="The lowest close reached during this detected event."
+          description={event.status === "ONGOING" ? "Lowest closing value observed so far in this ongoing event." : "Lowest closing value during the event, before recovery."}
         />
 
         <StageCard
@@ -739,7 +746,7 @@ function EventDetails({
         />
 
         <Metric
-          label="Total Event Period"
+          label={event.status === "ONGOING" ? "Sessions elapsed so far" : "Peak to recovery"}
           value={`${event.total_event_sessions} sessions`}
         />
       </div>
